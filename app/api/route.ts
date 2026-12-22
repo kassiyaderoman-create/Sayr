@@ -1,9 +1,9 @@
-import {DB,BUCKET,user} from '../storage'
+import {DB,BUCKET,user,problem,unavailable} from '../storage'
 import items from '../items.json'
 export const dynamic='force-dynamic'
 const hash=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).join('-')
 async function handle(r:Request){
-if(process.env.VERCEL&&!process.env.TURSO_DATABASE_URL)return Response.json({error:'Turso sozlanmagan.'},{status:503})
+if(problem())return unavailable(r)
 const secret=process.env.SAYR_ADMIN,u=new URL(r.url).searchParams,admin=u.has('admin'),now=Date.now(),uid=admin?"admin":await user(r)
 const sql=(s:string,...v:any[])=>DB.prepare(s).bind(...v),run=(s:string,...v:any[])=>sql(s,...v).run(),all=async(s:string,...v:any[])=>(await sql(s,...v).all()).results
 const out=(d:any,c=200,cookie='')=>Response.json(d,{status:c,headers:{'Cache-Control':'private,no-store',...(cookie?{'Set-Cookie':'sayradmin='+cookie+'; HttpOnly; '+(process.env.VERCEL?'Secure; ':'')+'SameSite=Strict; Path=/api; Max-Age='+(cookie==='out'?0:3600)}:{})}}),bad=(error='So‘rov noto‘g‘ri.',status=400)=>out({error},status)
@@ -11,7 +11,7 @@ if(r.method==='POST'&&(!uid||r.headers.get('x-sayr')!=='1'))return bad('Avval hi
 if(admin){
  if(!uid)return bad('Avval hisobingizga kiring.',401)
  const login=await sql('SELECT * FROM logins WHERE uid=?',uid).first(),token=r.headers.get('cookie')?.match(/(?:^|; *)sayradmin=([a-f0-9-]+)/)?.[1]
- if(!secret)return bad('Admin sozlanmagan.',503)
+ if(!secret)return bad('Vercel’da SAYR_ADMIN qiymatini kiriting va Redeploy qiling.',503)
  if(r.method==='POST'&&u.has('auth')){
  const pass=await r.text()
  if(!pass){await run("DELETE FROM logins WHERE uid=? AND token<>''",uid);return out({},200,'out')}
@@ -82,4 +82,5 @@ const [profiles,posts,actions,edits]=await Promise.all([
  all('SELECT * FROM edits')])
 return out({signed:!!uid,me,profiles,posts,actions,edits,...admin?{traffic:await all('SELECT * FROM traffic ORDER BY day DESC LIMIT 90')}:{}})
 }
-export {handle as GET,handle as POST}
+async function safe(r:Request){try{return await handle(r)}catch(e:any){console.error('Sayr API',e?.code||e?.name);return unavailable(r)}}
+export {safe as GET,safe as POST}

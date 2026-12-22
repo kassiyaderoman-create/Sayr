@@ -1,7 +1,7 @@
-import {query,digest,userToken} from '../../storage'
+import {query,digest,userToken,problem,unavailable} from '../../storage'
 import {randomBytes,scrypt,timingSafeEqual} from 'node:crypto'
 import {promisify} from 'node:util'
-export async function POST(r:Request){
+async function account(r:Request){
 const bad=(error:string)=>Response.json({error},{status:400})
 if(r.headers.get('x-sayr')!=='1')return bad('So‘rov noto‘g‘ri')
 const f=await r.formData(),email=String(f.get('email')).trim().toLowerCase(),pass=String(f.get('pass')),op=f.get('mode')
@@ -19,3 +19,5 @@ const token=randomBytes(32).toString('hex')
 await query('INSERT INTO sessions VALUES(?,?,?)',digest(token),uid,now+2592000000)
 return done(token)
 }
+
+export async function POST(r:Request){try{return problem()?unavailable(r):await account(r)}catch(e:any){console.error('Sayr account',e?.code||e?.name);return unavailable(r)}}

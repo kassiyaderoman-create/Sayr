@@ -1,4 +1,4 @@
-import {createClient} from '@libsql/client'
+import {createClient as remote} from '@libsql/client/web'
 import {createHash} from 'node:crypto'
 const schema=[
 'CREATE TABLE IF NOT EXISTS profiles(uid TEXT PRIMARY KEY,name TEXT NOT NULL,bio TEXT DEFAULT "",avatar TEXT DEFAULT "",blocked INTEGER DEFAULT 0)',
@@ -13,8 +13,9 @@ const schema=[
 'CREATE TABLE IF NOT EXISTS throttle(id TEXT PRIMARY KEY,n INTEGER,until INTEGER)'
 ]
 async function setup(){
- if(process.env.VERCEL&&!process.env.TURSO_DATABASE_URL)throw Error('TURSO_DATABASE_URL missing')
- const db=createClient({url:process.env.TURSO_DATABASE_URL||'file:sayr.db',authToken:process.env.TURSO_AUTH_TOKEN})
+ const url=process.env.TURSO_DATABASE_URL?.trim(),authToken=process.env.TURSO_AUTH_TOKEN?.trim()
+ if(!url&&process.env.VERCEL)throw Error('Missing URL')
+ const db=url?remote({url:url.replace(/^libsql:/,'https:'),authToken}):(await import('@libsql/client')).createClient({url:'file:sayr.db'})
  await db.batch(schema.map(sql=>sql.replaceAll('""',"''")),'write')
  return db
 }
@@ -25,3 +26,18 @@ export const BUCKET={put:(id:string,b:Uint8Array,h:any)=>query('INSERT INTO file
 export const digest=(x:string)=>createHash('sha256').update(x).digest('hex')
 export const userToken=(r:Request)=>digest(r.headers.get('cookie')?.match(/(?:^|; *)sayruser=([a-f0-9]+)/)?.[1]||'')
 export async function user(r:Request){return String((await query('SELECT uid FROM sessions WHERE token=? AND expiry>?',userToken(r),Date.now())).rows[0]?.uid||'')}
+
+export function problem(){
+ const url=process.env.TURSO_DATABASE_URL?.trim()
+ if(!url&&!process.env.VERCEL)return ''
+ if(!url)return 'TURSO_DATABASE_URL kiritilmagan.'
+ if(!/^(libsql|https):\/\/[^/\s]+/.test(url))return 'TURSO_DATABASE_URL formati noto‘g‘ri.'
+ if(!process.env.TURSO_AUTH_TOKEN?.trim())return 'TURSO_AUTH_TOKEN kiritilmagan.'
+ return ''
+}
+export function unavailable(r:Request){
+ const q=new URL(r.url).searchParams
+ const headers={'Cache-Control':'private, no-store'}
+ if(r.method==='GET'&&!q.has('admin')&&!q.has('photo'))return Response.json({offline:true,signed:false,me:null,profiles:[],actions:[],posts:[],edits:[]},{headers})
+ return Response.json({error:q.has('admin')?(problem()||'Turso bilan ulanishni va token huquqlarini tekshiring.')+' Vercel → Settings → Environment Variables → Production → Redeploy.':'Hisob xizmati vaqtincha ishlamayapti.'},{status:503,headers})
+}

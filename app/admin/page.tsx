@@ -4,7 +4,7 @@ import {api,catalog,regions,cats,form} from '../catalog'
 export default function Admin(){
  const [data,A]=useState<any>(null),[tab,T]=useState(0),[q,Q]=useState(''),[edit,I]=useState<any>(null),[err,E]=useState(''),[busy,B]=useState(false)
  const tabs=['Umumiy','Manzillar','Foydalanuvchilar','Postlar','Shikoyatlar']
- async function load(){try{A(await api(undefined,'?admin'))}catch{A(null)}}
+ async function load(){try{A(await api(undefined,'?admin'))}catch(e:any){A(null);if(!e.message.includes('talab'))E(e.message)}}
  useEffect(()=>{load()},[])
  async function send(f:FormData|string){
  B(true);E('')
